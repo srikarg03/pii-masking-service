@@ -1,9 +1,12 @@
 import re
 from dataclasses import dataclass
 
-EMAIL_PATTERN = re.compile(
-    r"\b[A-Za-z0-9_+%-]+(?:\.[A-Za-z0-9_+%-]+)*"
-    r"@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b"
+PII_PATTERN = re.compile(
+    r"(?P<EMAIL>\b[A-Za-z0-9_+%-]+(?:\.[A-Za-z0-9_+%-]+)*"
+    r"@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b)"
+    r"|(?P<SSN>\b[0-9]{3}-[0-9]{2}-[0-9]{4}\b)"
+    r"|(?P<ACCOUNT>#AC-[0-9]+\b)",
+    re.IGNORECASE,
 )
 
 
@@ -14,19 +17,25 @@ class MaskedDocument:
 
 
 def mask(text: str) -> MaskedDocument:
-    tokens_by_email: dict[str, str] = {}
+    tokens_by_entity: dict[tuple[str, str], str] = {}
     token_map: dict[str, str] = {}
+    counts: dict[str, int] = {}
 
-    def replace_email(match: re.Match[str]) -> str:
-        email = match.group()
-        if email not in tokens_by_email:
-            token = f"[EMAIL_{len(tokens_by_email) + 1}]"
-            tokens_by_email[email] = token
-            token_map[token] = email
+    def replace_entity(match: re.Match[str]) -> str:
+        kind = match.lastgroup
+        assert kind is not None
+        value = match.group()
+        entity = (kind, value)
 
-        return tokens_by_email[email]
+        if entity not in tokens_by_entity:
+            counts[kind] = counts.get(kind, 0) + 1
+            token = f"[{kind}_{counts[kind]}]"
+            tokens_by_entity[entity] = token
+            token_map[token] = value
+
+        return tokens_by_entity[entity]
 
     return MaskedDocument(
-        text=EMAIL_PATTERN.sub(replace_email, text),
+        text=PII_PATTERN.sub(replace_entity, text),
         token_map=token_map,
     )

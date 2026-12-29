@@ -29,3 +29,20 @@ def test_token_numbering_starts_over_for_each_document():
 
     assert result.text == "Second document: [EMAIL_1]."
     assert result.token_map == {"[EMAIL_1]": "records@example.org"}
+
+
+def test_masks_ssns_and_account_numbers():
+    result = mask(
+        "SSN: 000-12-3456. Accounts: #AC-99120 and #AC-99121. "
+        "Repeat: #AC-99120. Benchmark: S&P 500."
+    )
+
+    assert result.text == (
+        "SSN: [SSN_1]. Accounts: [ACCOUNT_1] and [ACCOUNT_2]. "
+        "Repeat: [ACCOUNT_1]. Benchmark: S&P 500."
+    )
+    assert result.token_map == {
+        "[SSN_1]": "000-12-3456",
+        "[ACCOUNT_1]": "#AC-99120",
+        "[ACCOUNT_2]": "#AC-99121",
+    }
