@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Document privacy review</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #edf2f4; color: #13272a; font: 1rem/1.5 system-ui, sans-serif; }
+main { width: min(70rem, 94vw); margin: 3rem auto; }
+section { background: white; border: 1px solid #c7d4d7; border-radius: 12px; padding: 1.2rem; }
+.outputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 1rem; }
+textarea, pre { width: 100%; padding: 1rem; background: #f4f7f8; border: 1px solid #c7d4d7; border-radius: 6px; }
+textarea { min-height: 10rem; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+button { cursor: pointer; background: #155e58; color: white; border: 0; border-radius: 6px; padding: .65rem 1rem; font: inherit; }
+button:disabled { opacity: .5; cursor: default; }
+</style>
+</head>
+<body>
+<main>
+<h1>Document privacy review</h1>
+<section>
+<form id="form">
+<label for="document">Synthetic agreement text</label>
+<textarea id="document" required>Client: Jane Smith
+Jane Smith invested $12,500.
+Address: 42 King Street
+Contact: jane@example.com, (415) 555-0100
+SSN: 000-12-3456
+Account: #AC-99120
+Benchmark: S&amp;P 500.</textarea>
+<button id="analyze">Analyze document</button>
+</form>
+<p id="status" role="status"></p>
+</section>
+<div class="outputs">
+<section>
+<h2>Masked document</h2>
+<pre id="masked"></pre>
+</section>
+<section>
+<h2>Reviewer view</h2>
+<button id="reveal" disabled>Restore identifiers</button>
+<pre id="review"></pre>
+</section>
+</div>
+<section id="payloadPanel" hidden>
+<h2>Development payload viewer</h2>
+<pre id="payload"></pre>
+</section>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+let documentResult;
+async function post(path, value) {
+    const response = await fetch(path, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(value),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    return result;
+}
+
+byId("form").onsubmit = async event => {
+    event.preventDefault();
+    documentResult = undefined;
+    byId("reveal").disabled = true;
+    byId("analyze").disabled = true;
+    byId("masked").textContent = "";
+    byId("review").textContent = "";
+    byId("payloadPanel").hidden = true;
+    byId("status").textContent = "Analyzing…";
+    try {
+        documentResult = await post("/analyze", {text: byId("document").value});
+        byId("masked").textContent = documentResult.masked;
+        byId("review").textContent = documentResult.masked;
+        byId("reveal").disabled = false;
+        if (documentResult.payloads) {
+            byId("payload").textContent = JSON.stringify(documentResult.payloads, null, 2);
+            byId("payloadPanel").hidden = false;
+        }
+        byId("status").textContent = "Both masked requests completed.";
+    } catch (error) {
+        byId("status").textContent = error.message;
+    } finally {
+        byId("analyze").disabled = false;
+    }
+};
+
+byId("reveal").onclick = async () => {
+    const selected = documentResult;
+    byId("reveal").disabled = true;
+    try {
+        const {mapping} = await post("/reveal", {id: selected.id});
+        if (selected === documentResult) {
+            byId("review").textContent = selected.masked.replace(
+                /\[(?:CLIENT|SSN|ACCOUNT|PHONE|EMAIL|ADDRESS|AMOUNT)_\d+\]/g,
+                token => mapping[token] ?? token,
+            );
+        }
+    } catch (error) {
+        if (selected === documentResult) byId("status").textContent = error.message;
+    } finally {
+        if (selected === documentResult) byId("reveal").disabled = false;
+    }
+};
+</script>
+</body>
+</html>
