@@ -46,3 +46,20 @@ def test_masks_ssns_and_account_numbers():
         "[ACCOUNT_1]": "#AC-99120",
         "[ACCOUNT_2]": "#AC-99121",
     }
+
+
+
+def test_masks_supported_phone_numbers():
+    result = mask(
+        "Call +1 (415) 555-0100 or 650-555-0101. "
+        "After hours: +1 (415) 555-0100. Date: 2026-12-24."
+    )
+
+    assert result.text == (
+        "Call [PHONE_1] or [PHONE_2]. "
+        "After hours: [PHONE_1]. Date: 2026-12-24."
+    )
+    assert result.token_map == {
+        "[PHONE_1]": "+1 (415) 555-0100",
+        "[PHONE_2]": "650-555-0101",
+    }
